@@ -28,6 +28,11 @@ param adminPrincipalName string
   'ServicePrincipal'
 ])
 param adminPrincipalType string = 'ServicePrincipal'
+@description('Object ID of the smoke test principal, which reads the results. Empty adds none.')
+param smokeTestPrincipalId string = ''
+@description('Entra type of the smoke test principal.')
+@allowed(['User', 'Group', 'ServicePrincipal'])
+param smokeTestPrincipalType string = 'ServicePrincipal'
 
 resource postgresServer 'Microsoft.DBforPostgreSQL/flexibleServers@2025-08-01' = {
   name: name
@@ -109,6 +114,20 @@ resource entraAdmin 'Microsoft.DBforPostgreSQL/flexibleServers/administrators@20
   properties: {
     principalType: adminPrincipalType
     principalName: adminPrincipalName
+    tenantId: tenant().tenantId
+  }
+}
+
+// An admin because Bicep can't create a read-only Postgres role. Its user name is 'fraud-smoke-test'.
+resource smokeTestAdmin 'Microsoft.DBforPostgreSQL/flexibleServers/administrators@2025-08-01' = if (!empty(smokeTestPrincipalId)) {
+  name: empty(smokeTestPrincipalId) ? 'none' : smokeTestPrincipalId
+  parent: postgresServer
+  dependsOn: [
+    entraAdmin
+  ]
+  properties: {
+    principalType: smokeTestPrincipalType
+    principalName: 'fraud-smoke-test'
     tenantId: tenant().tenantId
   }
 }

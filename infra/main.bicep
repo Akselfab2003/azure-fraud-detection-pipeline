@@ -14,6 +14,11 @@ param apiImage string
 param scoringImage string
 @description('Image for the simulator container app.')
 param simulatorImage string
+@description('Object ID of whoever runs the smoke test (tests/smoke). Empty grants nothing.')
+param smokeTestPrincipalId string = ''
+@description('Entra type of that principal: ServicePrincipal in CI, User on a developer machine.')
+@allowed(['User', 'Group', 'ServicePrincipal'])
+param smokeTestPrincipalType string = 'ServicePrincipal'
 
 var rgName = 'rg-${workload}-${environmentName}'
 var acrName = 'acr${workload}${environmentName}${uniqueString(subscription().id, environmentName, location)}'
@@ -78,6 +83,8 @@ module postgres 'modules/postgres.bicep' = {
     tags: tags
     adminPrincipalId: identity.outputs.principalId
     adminPrincipalName: identity.outputs.name
+    smokeTestPrincipalId: smokeTestPrincipalId
+    smokeTestPrincipalType: smokeTestPrincipalType
   }
 }
 
@@ -89,6 +96,8 @@ module serviceBus 'modules/servicebus.bicep' = {
     location: location
     tags: tags
     principalId: identity.outputs.principalId
+    smokeTestPrincipalId: smokeTestPrincipalId
+    smokeTestPrincipalType: smokeTestPrincipalType
   }
 }
 
@@ -131,3 +140,6 @@ output AZURE_RESOURCE_GROUP string = rg.name
 output AZURE_CONTAINER_APPS_ENVIRONMENT_ID string = containerAppsEnv.outputs.id
 output AZURE_USER_ASSIGNED_IDENTITY_ID string = identity.outputs.id
 output APPLICATIONINSIGHTS_CONNECTION_STRING string = monitoring.outputs.appInsightsConnectionString
+output SERVICEBUS_NAMESPACE string = serviceBus.outputs.fullyQualifiedNamespace
+output POSTGRES_FQDN string = postgres.outputs.fqdn
+output POSTGRES_DATABASE string = postgres.outputs.databaseName
