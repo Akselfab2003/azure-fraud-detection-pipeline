@@ -30,8 +30,9 @@ namespace Fraud.Scoring
 
             builder.Services.AddScoped<RiskScorer>()
                             .AddScoped<CaseWriter>()
-                            .AddScoped<TransactionHandler>()
-                            .AddScoped<IValidator<TransactionCreated>, TransactionCreatedValidation>();
+                            .AddScoped<TransactionHandler>();
+
+            builder.Services.AddSingleton<IValidator<TransactionCreated>, TransactionCreatedValidation>();
 
             builder.Services.AddScoped<ICustomerStateStore, RedisCustomerStateStore>();
 

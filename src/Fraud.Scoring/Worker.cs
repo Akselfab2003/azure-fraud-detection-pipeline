@@ -55,7 +55,15 @@ namespace Fraud.Scoring
             {
                 TransactionCreated? transaction = JsonSerializer.Deserialize<TransactionCreated>(args.Message.Body);
 
-                if (transaction is not null && _validator.Validate(transaction).IsValid)
+                if (transaction is null)
+                {
+                    await args.DeadLetterMessageAsync(args.Message, "Invalid message format", deadLetterErrorDescription: "Failed to deserialize message body", cancellationToken: CancellationToken.None);
+                    return;
+                }
+
+                var ValidationResult = await _validator.ValidateAsync(transaction);
+
+                if (ValidationResult.IsValid)
                 {
                     await using var scope = _scopeFactory.CreateAsyncScope();
                     TransactionHandler _Handler = scope.ServiceProvider.GetRequiredService<TransactionHandler>();
@@ -65,7 +73,7 @@ namespace Fraud.Scoring
                 }
                 else
                 {
-                    await args.DeadLetterMessageAsync(args.Message, "Invalid message format", cancellationToken: CancellationToken.None);
+                    await args.DeadLetterMessageAsync(args.Message, "Invalid message format", deadLetterErrorDescription: string.Join("; ", ValidationResult.Errors.Select(e => e.ErrorMessage)), cancellationToken: CancellationToken.None);
                 }
             }
             catch (JsonException ex)

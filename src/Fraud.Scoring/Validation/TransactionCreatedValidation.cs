@@ -21,14 +21,12 @@ namespace Fraud.Scoring.Validation
                                     .WithMessage("Currency is required.");
 
             RuleFor(x => x.OccurredAt).NotEmpty()
-                                      .Equal(x => default)
                                       .WithMessage("OccurredAt is required.");
 
             RuleFor(x => x.MerchantId).NotEmpty()
                                       .WithMessage("MerchantId is required.");
 
-            RuleFor(x => x.Channel).NotEmpty()
-                                   .IsInEnum()
+            RuleFor(x => x.Channel).IsInEnum()
                                    .WithMessage("Channel is required.");
 
             RuleFor(x => x.Country).NotEmpty()
