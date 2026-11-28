@@ -122,6 +122,25 @@ public class TransactionHandlerTests(InfraFixture infra)
     }
 
     [Fact]
+    public async Task Redelivered_flagged_transaction_does_not_open_a_second_case()
+    {
+        var customer = Guid.CreateVersion7();
+        var scoring = new ScoringOptions { ReviewThreshold = 40 };
+        await Handle(TestData.Tx(100m, TestData.Now, customer, country: "DK"), scoring);
+        var abroad = TestData.Tx(100m, TestData.Now.AddMinutes(15), customer, country: "BR");
+        await Handle(abroad, scoring);
+        var original = await FindCase(abroad.TransactionId);
+        Assert.NotNull(original);
+
+        // Once caught by the idempotency check, once slipping past it into the unique key.
+        await Handle(abroad, scoring);
+        await Handle(abroad, scoring, wrapTransactions: BlindToExisting);
+
+        // FindCase uses SingleOrDefault, so it also fails if there is more than one case.
+        Assert.Equal(original.Id, (await FindCase(abroad.TransactionId))?.Id);
+    }
+
+    [Fact]
     public async Task Redis_failure_propagates_and_nothing_is_stored()
     {
         var tx = TestData.Tx();
