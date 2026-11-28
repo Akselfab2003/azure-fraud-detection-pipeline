@@ -26,10 +26,12 @@ IResourceBuilder<RedisResource> redis = builder.AddRedis("Redis")
 
 IResourceBuilder<PostgresDatabaseResource> FraudDB = postgres.AddDatabase("FraudDB");
 
-builder.AddProject<Projects.Fraud_Api>("fraud-api")
+builder.AddDotnetProject("fraud-api", "../Fraud.Api/Fraud.Api.csproj")
+       .WithReference(serviceBus)
+       .WithReference(redis)
        .WithOtlpExporter();
 
-builder.AddProject<Projects.Fraud_Scoring>("fraud-scoring")
+builder.AddDotnetProject("fraud-scoring", "../Fraud.Scoring/Fraud.Scoring.csproj")
        .WaitFor(serviceBus)
        .WaitFor(postgres)
        .WaitFor(FraudDB)
@@ -40,7 +42,8 @@ builder.AddProject<Projects.Fraud_Scoring>("fraud-scoring")
        .WithOtlpExporter();
 
 
-builder.AddProject<Projects.Fraud_Simulator>("fraud-simulator")
+
+builder.AddDotnetProject("fraud-simulator", "../Fraud.Simulator/Fraud.Simulator.csproj")
        .WaitFor(serviceBus)
        .WaitFor(FraudDB)
        .WithReference(serviceBus)
