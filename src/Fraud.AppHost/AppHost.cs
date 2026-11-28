@@ -5,7 +5,12 @@ var builder = DistributedApplication.CreateBuilder(args);
 IResourceBuilder<AzureServiceBusResource> serviceBus = builder.AddAzureServiceBus("ServiceBus")
                                                               .RunAsEmulator();
 
-IResourceBuilder<AzureServiceBusQueueResource> transactionsQueue = serviceBus.AddServiceBusQueue("transactions-queue");
+IResourceBuilder<AzureServiceBusQueueResource> transactionsQueue = serviceBus.AddServiceBusQueue("transactions-queue")
+                                                                             .WithProperties(q =>
+                                                                             {
+                                                                                 q.MaxDeliveryCount = 10;
+                                                                                 q.DeadLetteringOnMessageExpiration = true;
+                                                                             });
 
 IResourceBuilder<PostgresServerResource> postgres = builder.AddPostgres("Postgres")
                                                            .WithImage("pgvector/pgvector:0.8.7-pg18-trixie")
@@ -21,10 +26,12 @@ IResourceBuilder<RedisResource> redis = builder.AddRedis("Redis")
 
 IResourceBuilder<PostgresDatabaseResource> FraudDB = postgres.AddDatabase("FraudDB");
 
-builder.AddProject<Projects.Fraud_Api>("fraud-api")
+builder.AddDotnetProject("fraud-api", "../Fraud.Api/Fraud.Api.csproj")
+       .WithReference(serviceBus)
+       .WithReference(redis)
        .WithOtlpExporter();
 
-builder.AddProject<Projects.Fraud_Scoring>("fraud-scoring")
+builder.AddDotnetProject("fraud-scoring", "../Fraud.Scoring/Fraud.Scoring.csproj")
        .WaitFor(serviceBus)
        .WaitFor(postgres)
        .WaitFor(FraudDB)
@@ -35,7 +42,8 @@ builder.AddProject<Projects.Fraud_Scoring>("fraud-scoring")
        .WithOtlpExporter();
 
 
-builder.AddProject<Projects.Fraud_Simulator>("fraud-simulator")
+
+builder.AddDotnetProject("fraud-simulator", "../Fraud.Simulator/Fraud.Simulator.csproj")
        .WaitFor(serviceBus)
        .WaitFor(FraudDB)
        .WithReference(serviceBus)
