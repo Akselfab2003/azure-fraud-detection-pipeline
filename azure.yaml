@@ -3,3 +3,31 @@ infra:
   provider: bicep
   path: infra
   module: main
+services:
+  api:
+    project: ./src/Fraud.Api
+    language: dotnet
+    host: containerapp
+    docker:
+      path: ../../Dockerfile
+      context: ../../
+      buildArgs:
+        - PROJECT=Fraud.Api
+  scoring:
+    project: ./src/Fraud.Scoring
+    language: dotnet
+    host: containerapp
+    docker:
+      path: ../../Dockerfile
+      context: ../../
+      buildArgs:
+        - PROJECT=Fraud.Scoring
+  simulator:
+    project: ./src/Fraud.Simulator
+    language: dotnet
+    host: containerapp
+    docker:
+      path: ../../Dockerfile
+      context: ../../
+      buildArgs:
+        - PROJECT=Fraud.Simulator

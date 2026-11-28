@@ -16,7 +16,7 @@ param tags object
 @description('Name of the database the services connect to.')
 param databaseName string = 'fraud'
 @description('PostgreSQL major version.')
-param postgresVersion string = '16'
+param postgresVersion string = '18'
 @description('Object ID of the Entra principal that becomes server admin (e.g. the app managed identity principalId, or a group).')
 param adminPrincipalId string
 @description('Display name of the Entra admin principal (identity name or group name).')

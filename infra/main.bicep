@@ -6,9 +6,16 @@ param environmentName string
 param location string
 @description('The workload name to deploy.')
 param workload string
+@description('Image for the API container app.')
+param apiImage string
+@description('Image for the scoring container app.')
+param scoringImage string
+@description('Image for the simulator container app.')
+param simulatorImage string
 
 var rgName = 'rg-${workload}-${environmentName}'
 var acrName = 'acr${workload}${environmentName}${uniqueString(subscription().id, environmentName, location)}'
+var uniqueSuffix = uniqueString(subscription().id, environmentName, location)
 var tags = { project: workload, env: environmentName, 'azd-env-name': environmentName }
 
 resource rg 'Microsoft.Resources/resourceGroups@2025-04-01' = {
@@ -69,6 +76,51 @@ module postgres 'modules/postgres.bicep' = {
     tags: tags
     adminPrincipalId: identity.outputs.principalId
     adminPrincipalName: identity.outputs.name
+  }
+}
+
+module serviceBus 'modules/servicebus.bicep' = {
+  name: 'serviceBus'
+  scope: rg
+  params: {
+    name: 'sb-${workload}-${environmentName}-${uniqueSuffix}'
+    location: location
+    tags: tags
+    principalId: identity.outputs.principalId
+  }
+}
+
+module redis 'modules/redis.bicep' = {
+  name: 'redis'
+  scope: rg
+  params: {
+    name: 'ca-${workload}-redis-${environmentName}'
+    location: location
+    tags: tags
+    environmentId: containerAppsEnv.outputs.id
+  }
+}
+
+module apps 'modules/apps.bicep' = {
+  name: 'apps'
+  scope: rg
+  params: {
+    workload: workload
+    environmentName: environmentName
+    location: location
+    tags: tags
+    environmentId: containerAppsEnv.outputs.id
+    identityId: identity.outputs.id
+    identityName: identity.outputs.name
+    identityClientId: identity.outputs.clientId
+    registryServer: registry.outputs.loginServer
+    serviceBusNamespace: serviceBus.outputs.fullyQualifiedNamespace
+    postgresFqdn: postgres.outputs.fqdn
+    databaseName: postgres.outputs.databaseName
+    redisConnectionString: redis.outputs.connectionString
+    apiImage: apiImage
+    scoringImage: scoringImage
+    simulatorImage: simulatorImage
   }
 }
 
