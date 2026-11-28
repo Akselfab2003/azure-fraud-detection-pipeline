@@ -1,6 +1,7 @@
 using Azure.Messaging.ServiceBus;
 using Fraud.Contracts;
 using Fraud.Scoring.Handling;
+using System.Text.Json;
 
 namespace Fraud.Scoring
 {
@@ -40,19 +41,31 @@ namespace Fraud.Scoring
 
         private async Task ProcessMessageAsync(ProcessMessageEventArgs args)
         {
-            TransactionCreated? transaction = System.Text.Json.JsonSerializer.Deserialize<TransactionCreated>(args.Message.Body);
+            try
+            {
+                TransactionCreated? transaction = System.Text.Json.JsonSerializer.Deserialize<TransactionCreated>(args.Message.Body);
 
-            if (transaction != null)
-            {
-                using var scope = _scopeFactory.CreateAsyncScope();
-                TransactionHandler _Handler = scope.ServiceProvider.GetRequiredService<TransactionHandler>();
-                await _Handler.HandleTransaction(transaction, args.CancellationToken);
-                await args.CompleteMessageAsync(args.Message, cancellationToken: args.CancellationToken);
-                return;
+                if (transaction != null)
+                {
+                    using var scope = _scopeFactory.CreateAsyncScope();
+                    TransactionHandler _Handler = scope.ServiceProvider.GetRequiredService<TransactionHandler>();
+                    await _Handler.HandleTransaction(transaction, args.CancellationToken);
+                    await args.CompleteMessageAsync(args.Message, cancellationToken: args.CancellationToken);
+                    return;
+                }
+                else
+                {
+                    await args.DeadLetterMessageAsync(args.Message, "Invalid message format", cancellationToken: args.CancellationToken);
+                }
             }
-            else
+            catch (JsonException ex)
             {
-                await args.DeadLetterMessageAsync(args.Message, "Invalid message format", cancellationToken: args.CancellationToken);
+                _logger.LogError(ex, "Failed to deserialize message body: {MessageBody}", args.Message.Body.ToString());
+                await args.DeadLetterMessageAsync(args.Message, "Invalid message format", deadLetterErrorDescription: "Failed to deserialize message body", cancellationToken: args.CancellationToken);
+            }
+            catch (Exception)
+            {
+                throw;
             }
         }
     }

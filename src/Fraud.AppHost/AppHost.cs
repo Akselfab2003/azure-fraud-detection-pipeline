@@ -5,7 +5,12 @@ var builder = DistributedApplication.CreateBuilder(args);
 IResourceBuilder<AzureServiceBusResource> serviceBus = builder.AddAzureServiceBus("ServiceBus")
                                                               .RunAsEmulator();
 
-IResourceBuilder<AzureServiceBusQueueResource> transactionsQueue = serviceBus.AddServiceBusQueue("transactions-queue");
+IResourceBuilder<AzureServiceBusQueueResource> transactionsQueue = serviceBus.AddServiceBusQueue("transactions-queue")
+                                                                             .WithProperties(q =>
+                                                                             {
+                                                                                 q.MaxDeliveryCount = 10;
+                                                                                 q.DeadLetteringOnMessageExpiration = true;
+                                                                             });
 
 IResourceBuilder<PostgresServerResource> postgres = builder.AddPostgres("Postgres")
                                                            .WithImage("pgvector/pgvector:0.8.7-pg18-trixie")
