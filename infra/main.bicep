@@ -4,6 +4,8 @@ targetScope = 'subscription'
 param environmentName string
 @description('The location to deploy the resources to.')
 param location string
+@description('Region for PostgreSQL only, for when the main region has no capacity for it.')
+param postgresLocation string = location
 @description('The workload name to deploy.')
 param workload string
 @description('Image for the API container app.')
@@ -71,8 +73,8 @@ module postgres 'modules/postgres.bicep' = {
   name: 'postgres'
   scope: rg
   params: {
-    name: 'psql-${workload}-${environmentName}-${uniqueString(subscription().id, environmentName, location)}'
-    location: location
+    name: 'psql-${workload}-${environmentName}-${uniqueString(subscription().id, environmentName, postgresLocation)}'
+    location: postgresLocation
     tags: tags
     adminPrincipalId: identity.outputs.principalId
     adminPrincipalName: identity.outputs.name

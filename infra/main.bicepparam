@@ -3,6 +3,8 @@ using 'main.bicep'
 param environmentName = readEnvironmentVariable('AZURE_ENV_NAME')
 param location = readEnvironmentVariable('AZURE_LOCATION')
 param workload = 'fraud'
+// Set with `azd env set POSTGRES_LOCATION <region>`; defaults to the main region.
+param postgresLocation = readEnvironmentVariable('POSTGRES_LOCATION', readEnvironmentVariable('AZURE_LOCATION'))
 
 // azd records each deployed image here; the placeholder is only used before the first deploy.
 var placeholderImage = 'mcr.microsoft.com/azuredocs/containerapps-helloworld:latest'
