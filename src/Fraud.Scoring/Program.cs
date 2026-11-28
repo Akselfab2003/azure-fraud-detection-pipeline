@@ -1,9 +1,12 @@
+using FluentValidation;
+using Fraud.Contracts;
 using Fraud.Data.ServiceRegistration;
 using Fraud.Scoring.Handling;
 using Fraud.Scoring.Infrastructure;
 using Fraud.Scoring.Scoring;
 using Fraud.Scoring.Scoring.Rules;
 using Fraud.Scoring.Scoring.State;
+using Fraud.Scoring.Validation;
 
 namespace Fraud.Scoring
 {
@@ -27,7 +30,8 @@ namespace Fraud.Scoring
 
             builder.Services.AddScoped<RiskScorer>()
                             .AddScoped<CaseWriter>()
-                            .AddScoped<TransactionHandler>();
+                            .AddScoped<TransactionHandler>()
+                            .AddScoped<IValidator<TransactionCreated>, TransactionCreatedValidation>();
 
             builder.Services.AddScoped<ICustomerStateStore, RedisCustomerStateStore>();
 
