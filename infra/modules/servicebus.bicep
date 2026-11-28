@@ -10,6 +10,11 @@ param queueName string = 'transactions-queue'
 param maxDeliveryCount int = 10
 @description('Principal ID of the managed identity that sends and receives.')
 param principalId string
+@description('Object ID of the smoke test principal. Empty grants nothing.')
+param smokeTestPrincipalId string = ''
+@description('Entra type of the smoke test principal.')
+@allowed(['User', 'Group', 'ServicePrincipal'])
+param smokeTestPrincipalType string = 'ServicePrincipal'
 
 var roleIds = [
   '69a216fc-b8fb-44d8-bc22-1f3c2cd27a39' // Azure Service Bus Data Sender
@@ -49,6 +54,19 @@ resource roleAssignments 'Microsoft.Authorization/roleAssignments@2022-04-01' = 
       roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roleId)
       principalId: principalId
       principalType: 'ServicePrincipal'
+    }
+  }
+]
+
+// The smoke test sends to the queue and peeks its dead-letter queue.
+resource smokeTestRoleAssignments 'Microsoft.Authorization/roleAssignments@2022-04-01' = [
+  for roleId in roleIds: if (!empty(smokeTestPrincipalId)) {
+    name: guid(namespace.id, smokeTestPrincipalId, roleId)
+    scope: namespace
+    properties: {
+      roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roleId)
+      principalId: smokeTestPrincipalId
+      principalType: smokeTestPrincipalType
     }
   }
 ]

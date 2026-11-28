@@ -19,6 +19,8 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     environment: production
+    outputs:
+      results: ${{ steps.site.outputs.ready }}
     env:
       AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
       AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
@@ -61,8 +63,88 @@ jobs:
             fi
           done
 
+      # The smoke test runs as this workflow's identity; Bicep grants it queue and database access.
+      - name: Set smoke test principal
+        shell: bash
+        run: |
+          oid=$(az account get-access-token --query accessToken -o tsv |
+            jq -rR 'split(".")[1] | gsub("-"; "+") | gsub("_"; "/") | @base64d | fromjson | .oid')
+          azd env set SMOKE_TEST_PRINCIPAL_ID "$oid"
+
       - name: Provision infrastructure
         run: azd provision --no-prompt
 
       - name: Deploy application
         run: azd deploy --no-prompt
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 11.0.x
+
+      # The OIDC sign-in can expire during a long deploy, so sign in again.
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Smoke test
+        id: smoke
+        shell: bash
+        run: |
+          export SMOKE_ENVIRONMENT="$AZURE_ENV_NAME"
+          export SMOKE_SERVICEBUS="$(azd env get-value SERVICEBUS_NAMESPACE)"
+          export SMOKE_DB="Host=$(azd env get-value POSTGRES_FQDN);Database=$(azd env get-value POSTGRES_DATABASE);Username=fraud-smoke-test;SSL Mode=Require"
+          dotnet run --project tests/smoke --configuration Release
+
+      - name: Smoke test summary
+        if: always() && steps.smoke.outcome != 'skipped'
+        shell: bash
+        run: |
+          file=tests/smoke/out/results.json
+          if [ ! -f "$file" ]; then
+            echo "Smoke test wrote no results.json." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          jq -r '"## Smoke test \(if .passed then "passed" else "failed" end)", "",
+            "| Case | Expected | Actual | OK | Latency (ms) |", "| --- | --- | --- | --- | --- |",
+            (.cases[] | "| \(.name) | \(.expected) | \(.actual) | \(if .ok then "yes" else "NO" end) | \(.latencyMs // "") |"),
+            "", (.failures[] | "- \(.)")' "$file" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload smoke test results
+        if: always() && steps.smoke.outcome != 'skipped'
+        uses: actions/upload-artifact@v7
+        with:
+          name: smoke-results
+          path: tests/smoke/out/results.json
+          if-no-files-found: warn
+
+      - name: Build results page
+        id: site
+        if: always() && steps.smoke.outcome != 'skipped'
+        shell: bash
+        run: |
+          [ -f tests/smoke/out/results.json ] || exit 0
+          cp tests/smoke/out/results.json tests/smoke/site/
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+
+      - name: Upload results page
+        if: always() && steps.site.outputs.ready == 'true'
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: tests/smoke/site
+
+  # Publishes even when the smoke test failed, so the page outlives the Azure resources.
+  publish:
+    needs: deploy
+    if: ${{ !cancelled() && needs.deploy.outputs.results == 'true' }}
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - id: pages
+        uses: actions/deploy-pages@v5

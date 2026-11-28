@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fraud pipeline smoke test</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;900&family=Azeret+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+  <style>
+    /* A card terminal's end-of-day slip, lying on the counter. */
+    :root {
+      --counter: #15352f;
+      --counter-line: #ffffff0a;
+      --paper: #f4f1e8;
+      --ink: #1b1d1c;
+      --faded: #6b6e68;
+      --rule: #1b1d1c33;
+      --pass: #0f7a52;
+      --fail: #c8321f;
+      --hold: #8a6d00;
+      --on-counter: #cfe3da;
+      --display: "Big Shoulders Display", "Arial Narrow", sans-serif;
+      --mono: "Azeret Mono", ui-monospace, monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      min-height: 100vh;
+      padding: clamp(1rem, 4vw, 4rem) 1rem 4rem;
+      background:
+        repeating-linear-gradient(45deg, var(--counter-line) 0 2px, transparent 2px 9px),
+        radial-gradient(ellipse at 30% 0%, #23544a, var(--counter) 65%);
+      background-color: var(--counter);
+      color: var(--ink);
+      font: 400 .8125rem/1.55 var(--mono);
+    }
+
+    main {
+      display: grid;
+      grid-template-columns: minmax(0, 22rem) minmax(0, 44rem);
+      gap: clamp(1.5rem, 4vw, 3.5rem);
+      justify-content: center;
+      align-items: start;
+    }
+
+    header { position: sticky; top: 2rem; color: var(--on-counter); }
+
+    h1 {
+      font: 900 clamp(3rem, 7vw, 5.25rem)/.86 var(--display);
+      text-transform: uppercase;
+      color: var(--paper);
+    }
+
+    header p { margin-top: 1.25rem; max-width: 22rem; }
+
+    header a {
+      display: inline-block;
+      margin-top: 1.5rem;
+      padding: .55rem .9rem;
+      border: 1px solid currentColor;
+      color: var(--paper);
+      text-decoration: none;
+      text-transform: uppercase;
+      font-weight: 500;
+    }
+    header a:hover { background: var(--paper); color: var(--counter); }
+    header a:focus-visible { outline: 3px solid var(--paper); outline-offset: 3px; }
+
+    .slip {
+      filter: drop-shadow(0 18px 24px #0007);
+      animation: feed .9s cubic-bezier(.2, .7, .2, 1) both;
+    }
+
+    .paper {
+      --tooth: 12px;
+      padding: 2.25rem clamp(1rem, 4vw, 2.25rem);
+      background: var(--paper);
+      /* torn top and bottom edges */
+      mask:
+        conic-gradient(from 135deg at top, #0000, #000 1deg 89deg, #0000 90deg) top / var(--tooth) 51% repeat-x,
+        conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom / var(--tooth) 51% repeat-x;
+    }
+
+    .verdict { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; }
+
+    h2 { font: 900 2rem/1 var(--display); text-transform: uppercase; }
+
+    .stamp {
+      padding: .1rem 1rem .25rem;
+      border: 5px double currentColor;
+      border-radius: 6px;
+      font: 900 clamp(2.5rem, 8vw, 4rem)/1 var(--display);
+      text-transform: uppercase;
+      transform: rotate(-7deg);
+      mix-blend-mode: multiply;
+      animation: stamp .35s .8s cubic-bezier(.3, 1.6, .5, 1) both;
+    }
+    .pass { color: var(--pass); }
+    .fail { color: var(--fail); }
+    .hold { color: var(--hold); }
+
+    section { margin-top: 1.5rem; padding-top: 1.5rem; border-top: 2px dashed var(--rule); }
+
+    .meta { display: grid; grid-template-columns: auto 1fr; gap: .15rem 1.5rem; }
+    .meta dt { color: var(--faded); text-transform: uppercase; }
+    .meta dd { text-align: right; overflow-wrap: anywhere; }
+
+    .totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); gap: 1rem; }
+    .totals strong { display: block; font: 900 3rem/1 var(--display); }
+    .totals span { color: var(--faded); text-transform: uppercase; font-size: .6875rem; }
+
+    .failures { list-style: none; }
+    .failures li { padding: .6rem .8rem; background: var(--fail); color: #fff; overflow-wrap: anywhere; }
+    .failures li + li { margin-top: 2px; }
+
+    ol { list-style: none; }
+
+    .case {
+      padding: .85rem 0;
+      border-bottom: 1px dotted var(--rule);
+      animation: print .35s both;
+      animation-delay: calc(.35s + var(--i) * 55ms);
+    }
+    .case:last-child { border-bottom: 0; }
+
+    .line { display: flex; align-items: baseline; gap: .6rem; }
+    .name { font-weight: 700; overflow-wrap: anywhere; }
+    .leader { flex: 1; min-width: 1rem; border-bottom: 2px dotted var(--rule); }
+    .mark { font-weight: 700; text-transform: uppercase; white-space: nowrap; }
+
+    .detail { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem 1rem; color: var(--faded); }
+
+    .bar { height: 3px; margin-top: .4rem; background: var(--rule); }
+    .bar i {
+      display: block;
+      height: 100%;
+      background: var(--ink);
+      transform-origin: left;
+      animation: grow .6s both;
+      animation-delay: calc(.6s + var(--i) * 55ms);
+    }
+
+    .codes { list-style: none; margin-top: .5rem; }
+    .codes li { display: flex; flex-wrap: wrap; gap: .25rem .6rem; align-items: baseline; margin-top: .25rem; }
+    .code { padding: 0 .35rem; background: var(--ink); color: var(--paper); font-size: .6875rem; font-weight: 700; }
+    .codes span:last-child { color: var(--faded); flex: 1 1 16rem; }
+
+    .failed { margin-inline: -.75rem; padding-inline: .75rem; background: #c8321f17; border-left: 4px solid var(--fail); }
+
+    .barcode {
+      height: 3.25rem;
+      margin-top: 2rem;
+      background: repeating-linear-gradient(90deg,
+        var(--ink) 0 2px, transparent 2px 5px, var(--ink) 5px 9px, transparent 9px 11px,
+        var(--ink) 11px 12px, transparent 12px 17px);
+    }
+    .foot { margin-top: .5rem; text-align: center; text-transform: uppercase; color: var(--faded); }
+
+    [hidden] { display: none; }
+
+    @keyframes feed { from { opacity: 0; transform: translateY(-2.5rem); } }
+    @keyframes print { from { opacity: 0; transform: translateY(-.4rem); } }
+    @keyframes stamp { from { opacity: 0; transform: rotate(-18deg) scale(2.4); } }
+    @keyframes grow { from { transform: scaleX(0); } }
+
+    @media (max-width: 60rem) {
+      main { grid-template-columns: minmax(0, 44rem); }
+      header { position: static; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Fraud pipeline smoke test</h1>
+      <p>Labelled synthetic card transactions are sent into the deployed pipeline after each deploy. This slip shows what came out the other end.</p>
+      <a href="results.json">Raw results.json</a>
+    </header>
+
+    <article class="slip">
+      <div class="paper">
+        <div class="verdict" aria-live="polite">
+          <h2 id="title">Reading results…</h2>
+          <div id="stamp" class="stamp" hidden></div>
+        </div>
+
+        <div id="report" hidden>
+          <section><dl id="meta" class="meta"></dl></section>
+          <section id="totals" class="totals" aria-label="Totals"></section>
+          <section id="problems" hidden><ul id="failures" class="failures"></ul></section>
+          <section><ol id="cases"></ol></section>
+          <section>
+            <div class="barcode" aria-hidden="true"></div>
+            <p class="foot">Synthetic data only</p>
+          </section>
+        </div>
+      </div>
+    </article>
+  </main>
+
+  <script>
+    const el = (id) => document.getElementById(id);
+
+    // Everything from results.json goes in through textContent, never as HTML.
+    const add = (parent, tag, text, cls) => {
+      const node = parent.appendChild(document.createElement(tag));
+      if (text != null) node.textContent = text;
+      if (cls) node.className = cls;
+      return node;
+    };
+
+    const seconds = (ms) => `${(ms / 1000).toFixed(1)} s`;
+
+    function render(r) {
+      const failed = r.cases.filter((c) => !c.ok).length;
+      el("title").textContent = r.passed
+        ? `All ${r.cases.length} cases passed`
+        : failed ? `${failed} of ${r.cases.length} cases failed` : "Run failed";
+      el("stamp").textContent = r.passed ? "Passed" : "Failed";
+      el("stamp").classList.add(r.passed ? "pass" : "fail");
+      el("stamp").hidden = false;
+
+      for (const [label, value] of [
+        ["Run", r.runId],
+        ["Environment", r.environment],
+        ["Commit", r.commit],
+        ["Duration", seconds(r.durationMs)],
+      ]) {
+        add(el("meta"), "dt", label);
+        add(el("meta"), "dd", value);
+      }
+
+      const { sent, actualFlagged, expectedFlagged, deadLettered } = r.summary;
+      for (const [value, label, cls] of [
+        [sent, "messages sent"],
+        [`${actualFlagged}/${expectedFlagged}`, "flagged / expected", actualFlagged === expectedFlagged ? null : "fail"],
+        [deadLettered, "dead-lettered"],
+      ]) {
+        const total = add(el("totals"), "div");
+        add(total, "strong", value, cls);
+        add(total, "span", label);
+      }
+
+      for (const failure of r.failures ?? []) add(el("failures"), "li", failure);
+      el("problems").hidden = !r.failures?.length;
+
+      const slowest = Math.max(1, ...r.cases.map((c) => c.latencyMs ?? 0));
+      r.cases.forEach((c, i) => {
+        const item = add(el("cases"), "li", null, c.ok ? "case" : "case failed");
+        item.style.setProperty("--i", i);
+
+        const line = add(item, "div", null, "line");
+        add(line, "span", c.name, "name");
+        add(line, "span", null, "leader");
+        add(line, "span", c.ok ? "✓ ok" : "✕ failed", c.ok ? "mark pass" : "mark fail");
+
+        const detail = add(item, "div", null, "detail");
+        add(detail, "span", c.ok ? c.actual : `expected ${c.expected}, got ${c.actual}`);
+        add(detail, "span", c.latencyMs == null ? "no response" : `${c.latencyMs} ms`);
+
+        if (c.latencyMs != null) {
+          const bar = add(item, "div", null, "bar");
+          bar.setAttribute("aria-hidden", "true");
+          add(bar, "i").style.width = `${(c.latencyMs / slowest) * 100}%`;
+        }
+
+        // "CODE: detail; CODE: detail"
+        if (c.reason) {
+          const codes = add(item, "ul", null, "codes");
+          for (const part of c.reason.split(/;\s*(?=[A-Z_]+:)/)) {
+            const [code, ...rest] = part.split(": ");
+            const entry = add(codes, "li");
+            add(entry, "span", code, "code");
+            add(entry, "span", rest.join(": "));
+          }
+        }
+      });
+
+      el("report").hidden = false;
+    }
+
+    fetch("results.json", { cache: "no-store" })
+      .then((response) => {
+        if (!response.ok) throw new Error("HTTP " + response.status);
+        return response.json();
+      })
+      .then((r) => {
+        if (r.schemaVersion !== 1) throw new Error("unknown schemaVersion " + r.schemaVersion);
+        render(r);
+      })
+      .catch((error) => {
+        el("title").textContent = `No results to show (${error.message})`;
+        el("title").className = "hold";
+      });
+  </script>
+</body>
+</html>
