@@ -1,0 +1,68 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# id-token lets the job request the OIDC token Azure trusts; no secrets are stored.
+permissions:
+  id-token: write
+  contents: read
+
+# One deploy at a time; a newer push waits instead of cancelling a half-done one.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+      AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      AZURE_ENV_NAME: ${{ vars.AZURE_ENV_NAME }}
+      AZURE_LOCATION: ${{ vars.AZURE_LOCATION }}
+      POSTGRES_LOCATION: ${{ vars.POSTGRES_LOCATION }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: Azure/setup-azd@v2
+
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Use Azure CLI login for azd
+        run: azd config set auth.useAzCliAuth true
+
+      - name: Create azd environment
+        run: azd env new "$AZURE_ENV_NAME" --no-prompt
+
+      # A fresh runner doesn't know what is deployed, so provision would put the
+      # placeholder image over the running apps. Read the current images back first.
+      - name: Keep current images
+        shell: bash
+        run: |
+          rg="rg-fraud-$AZURE_ENV_NAME"
+          if [ "$(az group exists -n "$rg")" != "true" ]; then
+            echo "No resource group yet: first deploy."
+            exit 0
+          fi
+          for svc in api scoring simulator; do
+            image=$(az containerapp list -g "$rg" \
+              --query "[?name=='ca-fraud-$svc-$AZURE_ENV_NAME'].properties.template.containers[0].image | [0]" -o tsv)
+            if [ -n "$image" ]; then
+              azd env set "SERVICE_${svc^^}_IMAGE_NAME" "$image"
+            fi
+          done
+
+      - name: Provision infrastructure
+        run: azd provision --no-prompt
+
+      - name: Deploy application
+        run: azd deploy --no-prompt

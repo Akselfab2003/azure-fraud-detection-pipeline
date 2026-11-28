@@ -30,7 +30,7 @@ Simulator ──► Service Bus queue ──► Scoring ──► Postgres (tran
 
 ## Azure infrastructure
 
-Defined in `infra/`. Solid arrows are data traffic; dotted arrows are image pulls.
+Defined in `infra/`.
 ![infra diagram](docs/infra.png)
 
 All three services run as one user-assigned managed identity:
